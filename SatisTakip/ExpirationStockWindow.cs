@@ -13,6 +13,7 @@ public sealed class ExpirationStockWindow : Window
     private readonly DatePicker expirationDatePicker = new();
     private readonly TextBox quantityBox = new();
     private readonly TextBlock availableQuantityText = new();
+    private readonly TextBlock quantityLabel = new();
     private readonly DataGrid batchesGrid = new();
 
     public ExpirationStockWindow(IEnumerable<Product> products, DatabaseService database)
@@ -45,7 +46,14 @@ public sealed class ExpirationStockWindow : Window
         productBox.DisplayMemberPath = nameof(Product.Name);
         productBox.Padding = new Thickness(8, 6, 8, 6);
         productBox.Margin = new Thickness(0, 0, 0, 8);
-        productBox.SelectionChanged += (_, _) => RefreshBatches();
+        productBox.SelectionChanged += (_, _) =>
+        {
+            if (productBox.SelectedItem is Product selectedProduct)
+            {
+                quantityLabel.Text = $"Miktar ({selectedProduct.Unit})";
+            }
+            RefreshBatches();
+        };
         content.Children.Add(productBox);
 
         availableQuantityText.Foreground = Brushes.Gray;
@@ -65,7 +73,9 @@ public sealed class ExpirationStockWindow : Window
         entryRow.Children.Add(datePanel);
 
         var quantityPanel = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        quantityPanel.Children.Add(new TextBlock { Text = "Adet", Margin = new Thickness(0, 0, 0, 4) });
+        quantityLabel.Text = "Miktar";
+        quantityLabel.Margin = new Thickness(0, 0, 0, 4);
+        quantityPanel.Children.Add(quantityLabel);
         quantityBox.Padding = new Thickness(8, 6, 8, 6);
         quantityPanel.Children.Add(quantityBox);
         Grid.SetColumn(quantityPanel, 1);
@@ -99,8 +109,8 @@ public sealed class ExpirationStockWindow : Window
         });
         batchesGrid.Columns.Add(new DataGridTextColumn
         {
-            Header = "Kalan adet",
-            Binding = new System.Windows.Data.Binding(nameof(ProductExpirationBatch.Quantity)) { StringFormat = "N2" },
+            Header = "Kalan miktar",
+            Binding = new System.Windows.Data.Binding(nameof(ProductExpirationBatch.QuantityDisplay)),
             Width = 140
         });
         content.Children.Add(batchesGrid);
@@ -126,6 +136,7 @@ public sealed class ExpirationStockWindow : Window
             productBox.IsEnabled = false;
             availableQuantityText.Text = "SKT tanımlanabilecek mevcut stoğu olan ürün bulunamadı.";
         }
+        InputFocusHelper.FocusOnLoaded(this, quantityBox, selectText: true);
     }
 
     private void AddExpirationBatch_Click(object sender, RoutedEventArgs e)
@@ -140,9 +151,9 @@ public sealed class ExpirationStockWindow : Window
             expirationDatePicker.Focus();
             return;
         }
-        if (!decimal.TryParse(quantityBox.Text.Replace('.', ','), NumberStyles.Number, CultureInfo.CurrentCulture, out var quantity) || quantity <= 0)
+        if (!ProductQuantity.TryParse(quantityBox.Text, product.Unit, out var quantity))
         {
-            MessageBox.Show("Sıfırdan büyük geçerli bir adet girin.", "Geçersiz adet", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"Sıfırdan büyük geçerli bir miktar girin. Ürün birimi: {product.Unit}.", "Geçersiz miktar", MessageBoxButton.OK, MessageBoxImage.Warning);
             quantityBox.Focus();
             quantityBox.SelectAll();
             return;
@@ -178,7 +189,7 @@ public sealed class ExpirationStockWindow : Window
         }
 
         if (MessageBox.Show(
-                $"{batch.ExpirationDate:d} tarihli {batch.Quantity:N2} adet SKT eşleştirmesi kaldırılacak. Ürün stoğu değişmeyecek. Devam edilsin mi?",
+                $"{batch.ExpirationDate:d} tarihli {batch.QuantityDisplay} SKT eşleştirmesi kaldırılacak. Ürün stoğu değişmeyecek. Devam edilsin mi?",
                 "SKT kaydını kaldır",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -216,6 +227,6 @@ public sealed class ExpirationStockWindow : Window
         batchesGrid.ItemsSource = batches;
         var assignedQuantity = batches.Sum(batch => batch.Quantity);
         var availableQuantity = Math.Max(product.Stock - assignedQuantity, 0);
-        availableQuantityText.Text = $"Mevcut stok: {product.Stock:N2} adet  •  SKT'ye bağlanmamış: {availableQuantity:N2} adet";
+        availableQuantityText.Text = $"Mevcut stok: {ProductQuantity.Format(product.Stock, product.Unit)}  •  SKT'ye bağlanmamış: {ProductQuantity.Format(availableQuantity, product.Unit)}";
     }
 }

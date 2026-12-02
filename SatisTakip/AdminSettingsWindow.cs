@@ -62,6 +62,7 @@ public sealed class AdminSettingsWindow : Window
         panel.Children.Add(resetButton);
         panel.Children.Add(new TextBlock { Text = "Bu işlem ürünleri, stokları, kategorileri, satışları, müşterileri, giderleri, ayarları ve yönetici dışındaki kullanıcı hesaplarını kalıcı olarak siler. Yönetici hesabı korunur.", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(194, 65, 58)), Margin = new Thickness(0, 14, 0, 0) });
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel };
+        InputFocusHelper.FocusOnLoaded(this, currentPasswordBox);
     }
 
     private static void AddPasswordField(Panel panel, string label, PasswordBox passwordBox)

@@ -33,6 +33,7 @@ public sealed class MixedPaymentDialog : Window
         save.Click += Save_Click;
         panel.Children.Add(save);
         Content = panel;
+        InputFocusHelper.FocusOnLoaded(this, cashBox, selectText: true);
     }
 
     private static void AddField(StackPanel panel, string label, TextBox box)
@@ -74,7 +75,7 @@ public sealed class MixedPaymentDialog : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (!decimal.TryParse(cashBox.Text.Trim().Replace('.', ','), out var cash) || !decimal.TryParse(cardBox.Text.Trim().Replace('.', ','), out var card) || cash < 0 || card < 0 || Math.Abs(cash + card - total) > 0.01m)
+        if (!decimal.TryParse(cashBox.Text.Trim().Replace('.', ','), out var cash) || !decimal.TryParse(cardBox.Text.Trim().Replace('.', ','), out var card) || cash < 0 || card < 0 || cash + card != total)
         {
             MessageBox.Show($"Nakit ve kart toplamı {total:N2} TL olmalıdır.", "Geçersiz ödeme dağılımı", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;

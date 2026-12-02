@@ -15,6 +15,7 @@ public sealed class StockEntryWindow : Window
     private readonly TextBox quantityBox = new();
     private readonly TextBox costExcludingVatBox = new();
     private readonly DatePicker expirationDatePicker = new();
+    private readonly TextBlock quantityLabel = new();
     private readonly TextBlock expirationDateLabel = new();
     private readonly TextBlock productDetails = new();
     private readonly TextBlock vatRateLabel = new();
@@ -63,7 +64,9 @@ public sealed class StockEntryWindow : Window
         createProductButton.Click += (_, _) => CreateProductFromBarcode();
         panel.Children.Add(createProductButton);
 
-        panel.Children.Add(new TextBlock { Text = "Eklenecek adet", Margin = new Thickness(0, 0, 0, 4) });
+        quantityLabel.Text = "Eklenecek miktar";
+        quantityLabel.Margin = new Thickness(0, 0, 0, 4);
+        panel.Children.Add(quantityLabel);
         quantityBox.Text = "1";
         quantityBox.Padding = new Thickness(8, 7, 8, 7);
         quantityBox.KeyDown += (_, e) =>
@@ -111,7 +114,7 @@ public sealed class StockEntryWindow : Window
         addStockButton.Click += (_, _) => AddStock();
         panel.Children.Add(addStockButton);
         Content = panel;
-        Loaded += (_, _) => barcodeBox.Focus();
+        InputFocusHelper.FocusOnLoaded(this, barcodeBox);
     }
 
     private void BarcodeBox_KeyDown(object sender, KeyEventArgs e)
@@ -126,6 +129,7 @@ public sealed class StockEntryWindow : Window
     private void BarcodeBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         selectedProduct = null;
+        quantityLabel.Text = "Eklenecek miktar";
         costExcludingVatBox.Clear();
         expirationDatePicker.SelectedDate = null;
         vatRateBox.SelectedItem = null;
@@ -164,7 +168,8 @@ public sealed class StockEntryWindow : Window
             return;
         }
 
-        productDetails.Text = $"{selectedProduct.Name}\nBarkod: {selectedProduct.Barcode}\nMevcut stok: {selectedProduct.Stock:N2}";
+        productDetails.Text = $"{selectedProduct.Name}\nBarkod: {selectedProduct.Barcode}\nMevcut stok: {selectedProduct.StockText}";
+        quantityLabel.Text = $"Eklenecek miktar ({selectedProduct.Unit})";
         expirationDateLabel.Text = selectedProduct.Stock <= 0
             ? "Son kullanma tarihi (ilk stok girişi için zorunlu)"
             : "Son kullanma tarihi (isteğe bağlı)";
@@ -225,9 +230,9 @@ public sealed class StockEntryWindow : Window
             FindProduct();
             return;
         }
-        if (!decimal.TryParse(quantityBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var quantity) || quantity <= 0)
+        if (!ProductQuantity.TryParse(quantityBox.Text, selectedProduct.Unit, out var quantity))
         {
-            MessageBox.Show("Sıfırdan büyük geçerli bir adet girin.", "Geçersiz miktar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"Sıfırdan büyük geçerli bir miktar girin. Ürün birimi: {selectedProduct.Unit}.", "Geçersiz miktar", MessageBoxButton.OK, MessageBoxImage.Warning);
             quantityBox.Focus();
             quantityBox.SelectAll();
             return;

@@ -45,7 +45,7 @@ public sealed class ProductCategoryDialog : Window
         buttons.Children.Add(save);
         panel.Children.Add(buttons);
         Content = panel;
-        Loaded += (_, _) => categoryBox.Focus();
+        InputFocusHelper.FocusOnLoaded(this, categoryBox);
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

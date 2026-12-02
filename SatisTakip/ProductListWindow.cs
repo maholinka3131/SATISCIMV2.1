@@ -56,8 +56,8 @@ public sealed class ProductListWindow : Window
         productGrid.Columns.Add(new DataGridTextColumn { Header = "Kategori", Binding = new System.Windows.Data.Binding(nameof(Product.Category)), Width = 130 });
         productGrid.Columns.Add(new DataGridTextColumn { Header = "Alış maliyeti", Binding = new System.Windows.Data.Binding(nameof(Product.CostPriceText)), Width = 110 });
         productGrid.Columns.Add(new DataGridTextColumn { Header = "Satış fiyatı", Binding = new System.Windows.Data.Binding(nameof(Product.PriceText)), Width = 105 });
-        productGrid.Columns.Add(new DataGridTextColumn { Header = "Stok", Binding = new System.Windows.Data.Binding(nameof(Product.Stock)), Width = 75 });
-        productGrid.Columns.Add(new DataGridTextColumn { Header = "Kritik eşik", Binding = new System.Windows.Data.Binding(nameof(Product.MinimumStock)) { StringFormat = "N2" }, Width = 85 });
+        productGrid.Columns.Add(new DataGridTextColumn { Header = "Stok", Binding = new System.Windows.Data.Binding(nameof(Product.StockText)), Width = 90 });
+        productGrid.Columns.Add(new DataGridTextColumn { Header = "Kritik eşik", Binding = new System.Windows.Data.Binding(nameof(Product.MinimumStockText)), Width = 100 });
         productGrid.Columns.Add(new DataGridTextColumn { Header = "Kâr (TL)", Binding = new System.Windows.Data.Binding(nameof(Product.ProfitText)), Width = 95 });
         productGrid.Columns.Add(new DataGridTextColumn { Header = "Kâr (%)", Binding = new System.Windows.Data.Binding(nameof(Product.ProfitMarginText)), Width = 80 });
         root.Children.Add(productGrid);
@@ -177,6 +177,7 @@ public sealed class ProductListWindow : Window
             product.Price = dialog.Product.Price;
             product.Stock = dialog.Product.Stock;
             product.MinimumStock = dialog.Product.MinimumStock;
+            product.Unit = dialog.Product.Unit;
             product.StockAdditionExpirationDate = dialog.Product.StockAdditionExpirationDate;
             database.SaveProduct(product);
             productGrid.Items.Refresh();

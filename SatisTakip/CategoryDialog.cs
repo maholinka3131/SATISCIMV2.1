@@ -54,11 +54,7 @@ public sealed class CategoryDialog : Window
         buttons.Children.Add(save);
         panel.Children.Add(buttons);
         Content = panel;
-        Loaded += (_, _) =>
-        {
-            nameBox.Focus();
-            nameBox.SelectAll();
-        };
+        InputFocusHelper.FocusOnLoaded(this, nameBox, selectText: true);
     }
 
     private void SaveCategory()

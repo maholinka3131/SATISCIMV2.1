@@ -37,6 +37,7 @@ public sealed class DatabaseService
                 Price REAL NOT NULL DEFAULT 0,
                 Stock REAL NOT NULL DEFAULT 0,
                 MinimumStock REAL NOT NULL DEFAULT 5,
+                Unit TEXT NOT NULL DEFAULT 'Adet',
                 IsActive INTEGER NOT NULL DEFAULT 1
             );
             CREATE UNIQUE INDEX IF NOT EXISTS IX_Products_Barcode ON Products(Barcode) WHERE Barcode <> '';
@@ -62,6 +63,7 @@ public sealed class DatabaseService
                 ReturnedQuantity REAL NOT NULL DEFAULT 0,
                 UnitPrice REAL NOT NULL,
                 UnitCost REAL NOT NULL,
+                Unit TEXT NOT NULL DEFAULT 'Adet',
                 FOREIGN KEY(SaleId) REFERENCES Sales(Id)
             );
             CREATE TABLE IF NOT EXISTS Expenses (
@@ -81,6 +83,8 @@ public sealed class DatabaseService
                 CustomerId INTEGER NOT NULL,
                 PaymentDate TEXT NOT NULL,
                 Amount REAL NOT NULL,
+                CashAmount REAL NOT NULL DEFAULT 0,
+                CardAmount REAL NOT NULL DEFAULT 0,
                 Note TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY(CustomerId) REFERENCES Customers(Id)
             );
@@ -106,6 +110,7 @@ public sealed class DatabaseService
                 NewStock REAL NOT NULL,
                 Note TEXT NOT NULL DEFAULT '',
                 Username TEXT NOT NULL DEFAULT '',
+                Unit TEXT NOT NULL DEFAULT 'Adet',
                 FOREIGN KEY(ProductId) REFERENCES Products(Id)
             );
             CREATE TABLE IF NOT EXISTS ProductExpirationBatches (
@@ -132,7 +137,11 @@ public sealed class DatabaseService
         EnsureProductExpirationDateColumn();
         MigrateProductExpirationDatesToBatches();
         EnsureProductVatRateColumn();
+        EnsureColumn("Products", "Unit", "TEXT NOT NULL DEFAULT 'Adet'");
+        EnsureColumn("SaleItems", "Unit", "TEXT NOT NULL DEFAULT 'Adet'");
+        EnsureColumn("StockMovements", "Unit", "TEXT NOT NULL DEFAULT 'Adet'");
         EnsureSalesPaymentColumns();
+        EnsureCustomerPaymentColumns();
         EnsureSaleItemReturnColumn();
         EnsureDefaultUser();
     }
@@ -233,6 +242,35 @@ public sealed class DatabaseService
         }
     }
 
+    private void EnsureColumn(string tableName, string columnName, string definition)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({tableName})";
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (reader.GetString(1) == columnName) return;
+            }
+        }
+
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {definition}";
+        alter.ExecuteNonQuery();
+    }
+
+    private void EnsureCustomerPaymentColumns()
+    {
+        using var connection = OpenConnection();
+        foreach (var column in new[] { "CashAmount", "CardAmount" })
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"ALTER TABLE Payments ADD COLUMN {column} REAL NOT NULL DEFAULT 0";
+            try { command.ExecuteNonQuery(); } catch (SqliteException exception) when (exception.SqliteErrorCode == 1) { }
+        }
+    }
+
     private void EnsureSaleItemReturnColumn()
     {
         using var connection = OpenConnection();
@@ -273,7 +311,7 @@ public sealed class DatabaseService
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Barcode, Name, Category, CostPrice, VatRate, Price, Stock, MinimumStock FROM Products WHERE IsActive = 1 ORDER BY Name";
+        command.CommandText = "SELECT Id, Barcode, Name, Category, CostPrice, VatRate, Price, Stock, MinimumStock, Unit FROM Products WHERE IsActive = 1 ORDER BY Name";
         using var reader = command.ExecuteReader();
         var products = new List<Product>();
         while (reader.Read())
@@ -288,7 +326,8 @@ public sealed class DatabaseService
                 VatRate = reader.IsDBNull(5) ? null : ReadDecimal(reader, 5),
                 Price = ReadDecimal(reader, 6),
                 Stock = ReadDecimal(reader, 7),
-                MinimumStock = ReadDecimal(reader, 8)
+                MinimumStock = ReadDecimal(reader, 8),
+                Unit = ProductQuantity.Parse(reader.GetString(9))
             });
         }
         return products;
@@ -315,7 +354,7 @@ public sealed class DatabaseService
         command.CommandText = """
             SELECT ProductExpirationBatches.Id, ProductExpirationBatches.ProductId,
                    Products.Name, Products.Barcode, ProductExpirationBatches.ExpirationDate,
-                   ProductExpirationBatches.Quantity
+                   ProductExpirationBatches.Quantity, Products.Unit
             FROM ProductExpirationBatches
             JOIN Products ON Products.Id = ProductExpirationBatches.ProductId
             WHERE ProductExpirationBatches.ProductId = $productId
@@ -334,7 +373,8 @@ public sealed class DatabaseService
                 ProductName = reader.GetString(2),
                 Barcode = reader.GetString(3),
                 ExpirationDate = DateTime.ParseExact(reader.GetString(4), "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                Quantity = ReadDecimal(reader, 5)
+                Quantity = ReadDecimal(reader, 5),
+                Unit = ProductQuantity.Parse(reader.GetString(6))
             });
         }
         return result;
@@ -347,7 +387,7 @@ public sealed class DatabaseService
         command.CommandText = """
             SELECT ProductExpirationBatches.Id, ProductExpirationBatches.ProductId,
                    Products.Name, Products.Barcode, ProductExpirationBatches.ExpirationDate,
-                   ProductExpirationBatches.Quantity
+                   ProductExpirationBatches.Quantity, Products.Unit
             FROM ProductExpirationBatches
             JOIN Products ON Products.Id = ProductExpirationBatches.ProductId
             WHERE Products.IsActive = 1
@@ -367,7 +407,8 @@ public sealed class DatabaseService
                 ProductName = reader.GetString(2),
                 Barcode = reader.GetString(3),
                 ExpirationDate = DateTime.ParseExact(reader.GetString(4), "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                Quantity = ReadDecimal(reader, 5)
+                Quantity = ReadDecimal(reader, 5),
+                Unit = ProductQuantity.Parse(reader.GetString(6))
             });
         }
         return result;
@@ -377,7 +418,7 @@ public sealed class DatabaseService
     {
         if (quantity <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(quantity), "SKT'ye bağlanacak adet sıfırdan büyük olmalıdır.");
+            throw new ArgumentOutOfRangeException(nameof(quantity), "SKT'ye bağlanacak miktar sıfırdan büyük olmalıdır.");
         }
 
         using var connection = OpenConnection();
@@ -408,7 +449,7 @@ public sealed class DatabaseService
         var availableQuantity = stock - assignedQuantity;
         if (quantity > availableQuantity)
         {
-            throw new InvalidOperationException($"SKT'ye bağlanabilecek en fazla miktar {Math.Max(availableQuantity, 0):N2} adettir. Bu ürünün {stock:N2} adedinden {assignedQuantity:N2} adedi zaten SKT ile eşleştirilmiş.");
+            throw new InvalidOperationException($"SKT'ye bağlanabilecek en fazla miktar {Math.Max(availableQuantity, 0):N2} birimdir. Bu ürünün {stock:N2} biriminden {assignedQuantity:N2} birimi zaten SKT ile eşleştirilmiş.");
         }
 
         AddExpirationBatch(connection, transaction, productId, expirationDate, quantity);
@@ -598,13 +639,14 @@ public sealed class DatabaseService
         EnsureCategoryExists(connection, transaction, product.Category);
         long existingId = 0;
         decimal previousStock = 0;
+        var existingUnit = ProductUnit.Adet;
         using (var find = connection.CreateCommand())
         {
             find.Transaction = transaction;
             find.CommandText = product.Id > 0
-                ? "SELECT Id, Stock FROM Products WHERE Id = $id"
+                ? "SELECT Id, Stock, Unit FROM Products WHERE Id = $id"
                 : """
-                  SELECT Id, Stock FROM Products
+                  SELECT Id, Stock, Unit FROM Products
                   WHERE (Barcode = $barcode AND $barcode <> '')
                      OR (Barcode = '' AND Name = $name AND IsActive = 1)
                   ORDER BY IsActive DESC
@@ -624,7 +666,13 @@ public sealed class DatabaseService
             {
                 existingId = reader.GetInt64(0);
                 previousStock = ReadDecimal(reader, 1);
+                existingUnit = ProductQuantity.Parse(reader.GetString(2));
             }
+        }
+
+        if (existingId > 0 && product.Unit != existingUnit)
+        {
+            throw new InvalidOperationException("Kaydedilmiş bir ürünün birimi değiştirilemez. Farklı birim için yeni ürün oluşturun.");
         }
 
         if (product.Stock > 0 && existingId == 0 && !product.StockAdditionExpirationDate.HasValue)
@@ -643,12 +691,12 @@ public sealed class DatabaseService
               UPDATE Products
               SET Barcode = $barcode, Name = $name, Category = $category,
                   CostPrice = $cost, VatRate = $vatRate, Price = $price, Stock = $stock,
-                  MinimumStock = $minimumStock, IsActive = 1
+                  MinimumStock = $minimumStock, Unit = $unit, IsActive = 1
               WHERE Id = $id
               """
             : """
-              INSERT INTO Products (Barcode, Name, Category, CostPrice, VatRate, Price, Stock, MinimumStock)
-              VALUES ($barcode, $name, $category, $cost, $vatRate, $price, $stock, $minimumStock)
+              INSERT INTO Products (Barcode, Name, Category, CostPrice, VatRate, Price, Stock, MinimumStock, Unit)
+              VALUES ($barcode, $name, $category, $cost, $vatRate, $price, $stock, $minimumStock, $unit)
               """;
         AddProductParameters(save, product);
         if (existingId > 0)
@@ -665,7 +713,7 @@ public sealed class DatabaseService
 
         if (existingId > 0 && previousStock != product.Stock)
         {
-            RecordStockMovement(connection, transaction, product.Id, product.Name, "Stok düzeltme", product.Stock - previousStock, previousStock, product.Stock, "Ürün kaydından yapılan stok değişikliği");
+            RecordStockMovement(connection, transaction, product.Id, product.Name, product.Unit, "Stok düzeltme", product.Stock - previousStock, previousStock, product.Stock, "Ürün kaydından yapılan stok değişikliği");
             if (product.Stock > previousStock && product.StockAdditionExpirationDate.HasValue)
             {
                 AddExpirationBatch(connection, transaction, product.Id, product.StockAdditionExpirationDate.Value, product.Stock - previousStock);
@@ -677,7 +725,7 @@ public sealed class DatabaseService
         }
         else if (existingId == 0 && product.Stock > 0)
         {
-            RecordStockMovement(connection, transaction, product.Id, product.Name, "İlk stok", product.Stock, 0, product.Stock, "Ürün ilk kez kaydedildi");
+            RecordStockMovement(connection, transaction, product.Id, product.Name, product.Unit, "İlk stok", product.Stock, 0, product.Stock, "Ürün ilk kez kaydedildi");
             AddExpirationBatch(connection, transaction, product.Id, product.StockAdditionExpirationDate!.Value, product.Stock);
         }
         transaction.Commit();
@@ -754,10 +802,11 @@ public sealed class DatabaseService
         long productId;
         decimal previousStock;
         decimal? existingVatRate;
+        ProductUnit productUnit;
         using (var find = connection.CreateCommand())
         {
             find.Transaction = transaction;
-            find.CommandText = "SELECT Id, Stock, VatRate FROM Products WHERE Barcode = $barcode AND Name = $name AND IsActive = 1";
+            find.CommandText = "SELECT Id, Stock, VatRate, Unit FROM Products WHERE Barcode = $barcode AND Name = $name AND IsActive = 1";
             find.Parameters.AddWithValue("$barcode", barcode);
             find.Parameters.AddWithValue("$name", productName);
             using var reader = find.ExecuteReader();
@@ -769,6 +818,7 @@ public sealed class DatabaseService
             productId = reader.GetInt64(0);
             previousStock = ReadDecimal(reader, 1);
             existingVatRate = reader.IsDBNull(2) ? null : ReadDecimal(reader, 2);
+            productUnit = ProductQuantity.Parse(reader.GetString(3));
         }
 
         if (previousStock == 0 && !expirationDate.HasValue)
@@ -813,7 +863,7 @@ public sealed class DatabaseService
             query.Parameters.AddWithValue("$id", productId);
             updatedStock = Convert.ToDecimal(query.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
-        RecordStockMovement(connection, transaction, productId, productName, "Stok girişi", quantity, previousStock, updatedStock, note);
+        RecordStockMovement(connection, transaction, productId, productName, productUnit, "Stok girişi", quantity, previousStock, updatedStock, note);
         if (expirationDate.HasValue)
         {
             AddExpirationBatch(connection, transaction, productId, expirationDate.Value, quantity);
@@ -901,16 +951,23 @@ public sealed class DatabaseService
         return reader.Read() ? ReadDecimal(reader, 0) : 0;
     }
 
-    public void SaveCustomerPayment(Customer customer, decimal amount, string note)
+    public void SaveCustomerPayment(Customer customer, decimal amount, string note, decimal cashAmount, decimal cardAmount)
     {
+        if (amount <= 0 || cashAmount < 0 || cardAmount < 0 || cashAmount + cardAmount != amount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "Tahsilat tutarı, nakit ve kart dağılımıyla eşleşmelidir.");
+        }
+
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         using var payment = connection.CreateCommand();
         payment.Transaction = transaction;
-        payment.CommandText = "INSERT INTO Payments (CustomerId, PaymentDate, Amount, Note) VALUES ($id, $date, $amount, $note)";
+        payment.CommandText = "INSERT INTO Payments (CustomerId, PaymentDate, Amount, CashAmount, CardAmount, Note) VALUES ($id, $date, $amount, $cash, $card, $note)";
         payment.Parameters.AddWithValue("$id", customer.Id);
         payment.Parameters.AddWithValue("$date", DateTime.Now.ToString("O"));
         payment.Parameters.AddWithValue("$amount", amount);
+        payment.Parameters.AddWithValue("$cash", cashAmount);
+        payment.Parameters.AddWithValue("$card", cardAmount);
         payment.Parameters.AddWithValue("$note", note);
         payment.ExecuteNonQuery();
         using var update = connection.CreateCommand();
@@ -922,17 +979,45 @@ public sealed class DatabaseService
         transaction.Commit();
     }
 
+    public List<CustomerPaymentRecord> LoadCustomerPaymentsForDate(DateTime date)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT PaymentDate, Amount, CashAmount, CardAmount FROM Payments WHERE substr(PaymentDate, 1, 10) = $date ORDER BY Id";
+        command.Parameters.AddWithValue("$date", date.ToString("yyyy-MM-dd"));
+        using var reader = command.ExecuteReader();
+        var result = new List<CustomerPaymentRecord>();
+        while (reader.Read())
+        {
+            result.Add(new CustomerPaymentRecord
+            {
+                Date = DateTime.Parse(reader.GetString(0)),
+                Amount = ReadDecimal(reader, 1),
+                CashAmount = ReadDecimal(reader, 2),
+                CardAmount = ReadDecimal(reader, 3)
+            });
+        }
+        return result;
+    }
+
     public List<SaleRecord> LoadSalesForDate(DateTime date)
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, SaleDate, Revenue, Cost, PaymentMethod, CashAmount, CardAmount FROM Sales WHERE substr(SaleDate, 1, 10) = $date AND IsRefunded = 0 ORDER BY Id";
+        command.CommandText = """
+            SELECT Sales.Id, Sales.SaleDate, Sales.Revenue, Sales.Cost, Sales.PaymentMethod,
+                   Sales.CashAmount, Sales.CardAmount, COALESCE(Customers.Name, '')
+            FROM Sales
+            LEFT JOIN Customers ON Customers.Id = Sales.CustomerId
+            WHERE substr(Sales.SaleDate, 1, 10) = $date AND Sales.IsRefunded = 0
+            ORDER BY Sales.Id
+            """;
         command.Parameters.AddWithValue("$date", date.ToString("yyyy-MM-dd"));
         using var reader = command.ExecuteReader();
         var result = new List<SaleRecord>();
         while (reader.Read())
         {
-            result.Add(new SaleRecord { Id = reader.GetInt64(0), Date = DateTime.Parse(reader.GetString(1)), Revenue = ReadDecimal(reader, 2), Cost = ReadDecimal(reader, 3), PaymentMethod = reader.GetString(4), CashAmount = ReadDecimal(reader, 5), CardAmount = ReadDecimal(reader, 6) });
+            result.Add(new SaleRecord { Id = reader.GetInt64(0), Date = DateTime.Parse(reader.GetString(1)), Revenue = ReadDecimal(reader, 2), Cost = ReadDecimal(reader, 3), PaymentMethod = reader.GetString(4), CashAmount = ReadDecimal(reader, 5), CardAmount = ReadDecimal(reader, 6), CustomerName = reader.GetString(7) });
         }
         return result;
     }
@@ -954,7 +1039,7 @@ public sealed class DatabaseService
 
         reader.Close();
         using var itemsCommand = connection.CreateCommand();
-        itemsCommand.CommandText = "SELECT Id, SaleId, ProductName, Quantity, ReturnedQuantity, UnitPrice, UnitCost FROM SaleItems ORDER BY Id";
+        itemsCommand.CommandText = "SELECT Id, SaleId, ProductName, Quantity, ReturnedQuantity, UnitPrice, UnitCost, Unit FROM SaleItems ORDER BY Id";
         using var itemsReader = itemsCommand.ExecuteReader();
         var itemsBySaleId = new Dictionary<long, List<SaleItemRecord>>();
         while (itemsReader.Read())
@@ -983,7 +1068,8 @@ public sealed class DatabaseService
                 Quantity = ReadDecimal(itemsReader, 3),
                 ReturnedQuantity = ReadDecimal(itemsReader, 4),
                 UnitPrice = ReadDecimal(itemsReader, 5),
-                UnitCost = ReadDecimal(itemsReader, 6)
+                UnitCost = ReadDecimal(itemsReader, 6),
+                Unit = ProductQuantity.Parse(itemsReader.GetString(7))
             });
         }
 
@@ -1149,13 +1235,14 @@ public sealed class DatabaseService
         {
             using var itemCommand = connection.CreateCommand();
             itemCommand.Transaction = transaction;
-            itemCommand.CommandText = "INSERT INTO SaleItems (SaleId, ProductId, ProductName, Quantity, UnitPrice, UnitCost) SELECT $saleId, Id, $name, $quantity, $price, $cost FROM Products WHERE Barcode = $barcode AND Name = $name AND IsActive = 1";
+            itemCommand.CommandText = "INSERT INTO SaleItems (SaleId, ProductId, ProductName, Quantity, UnitPrice, UnitCost, Unit) SELECT $saleId, Id, $name, $quantity, $price, $cost, $unit FROM Products WHERE Barcode = $barcode AND Name = $name AND IsActive = 1 AND Unit = $unit";
             itemCommand.Parameters.AddWithValue("$saleId", saleId);
             itemCommand.Parameters.AddWithValue("$barcode", item.Product.Barcode);
             itemCommand.Parameters.AddWithValue("$name", item.Name);
             itemCommand.Parameters.AddWithValue("$quantity", item.Quantity);
             itemCommand.Parameters.AddWithValue("$price", item.UnitPrice);
             itemCommand.Parameters.AddWithValue("$cost", item.UnitCost);
+            itemCommand.Parameters.AddWithValue("$unit", item.Product.Unit.ToString());
             if (itemCommand.ExecuteNonQuery() != 1)
             {
                 throw new InvalidOperationException($"'{item.Name}' ürünü artık etkin değil; satış kaydedilemedi.");
@@ -1382,7 +1469,7 @@ public sealed class DatabaseService
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT ProductName, MovementDate, MovementType, Quantity, PreviousStock, NewStock, Note, Username
+            SELECT ProductName, MovementDate, MovementType, Quantity, PreviousStock, NewStock, Note, Username, Unit
             FROM StockMovements
             WHERE ($from IS NULL OR substr(MovementDate, 1, 10) >= $from)
               AND ($to IS NULL OR substr(MovementDate, 1, 10) <= $to)
@@ -1403,7 +1490,8 @@ public sealed class DatabaseService
                 PreviousStock = ReadDecimal(reader, 4),
                 NewStock = ReadDecimal(reader, 5),
                 Note = reader.GetString(6),
-                Username = reader.GetString(7)
+                Username = reader.GetString(7),
+                Unit = ProductQuantity.Parse(reader.GetString(8))
             });
         }
         return result;
@@ -1436,9 +1524,29 @@ public sealed class DatabaseService
             ReturnedQuantity = ReadDecimal(totalReader, 4)
         };
 
+        using (var quantities = connection.CreateCommand())
+        {
+            quantities.CommandText = """
+                SELECT Unit, SUM(Quantity - ReturnedQuantity), SUM(ReturnedQuantity)
+                FROM SaleItems
+                JOIN Sales ON Sales.Id = SaleItems.SaleId
+                WHERE ($from IS NULL OR substr(Sales.SaleDate, 1, 10) >= $from)
+                  AND ($to IS NULL OR substr(Sales.SaleDate, 1, 10) <= $to)
+                GROUP BY Unit
+                """;
+            AddReportDateParameters(quantities, fromDate, toDate);
+            using var quantityReader = quantities.ExecuteReader();
+            while (quantityReader.Read())
+            {
+                var unit = ProductQuantity.Parse(quantityReader.GetString(0));
+                report.QuantitiesByUnit[unit] = ReadDecimal(quantityReader, 1);
+                report.ReturnedQuantitiesByUnit[unit] = ReadDecimal(quantityReader, 2);
+            }
+        }
+
         using var products = connection.CreateCommand();
         products.CommandText = """
-            SELECT ProductName, SUM(Quantity - ReturnedQuantity) AS SoldQuantity,
+            SELECT ProductName, Unit, SUM(Quantity - ReturnedQuantity) AS SoldQuantity,
                    SUM(ReturnedQuantity) AS ReturnedQuantity,
                    SUM((Quantity - ReturnedQuantity) * UnitPrice) AS Revenue,
                    SUM(ReturnedQuantity * UnitPrice) AS RefundedRevenue,
@@ -1447,7 +1555,7 @@ public sealed class DatabaseService
             JOIN Sales ON Sales.Id = SaleItems.SaleId
             WHERE ($from IS NULL OR substr(Sales.SaleDate, 1, 10) >= $from)
               AND ($to IS NULL OR substr(Sales.SaleDate, 1, 10) <= $to)
-            GROUP BY ProductId, ProductName
+            GROUP BY ProductId, ProductName, Unit
             HAVING SUM(Quantity - ReturnedQuantity) > 0
             ORDER BY SoldQuantity DESC, Revenue DESC
             """;
@@ -1458,11 +1566,12 @@ public sealed class DatabaseService
             report.BestSellers.Add(new BestSellingProduct
             {
                 ProductName = productReader.GetString(0),
-                Quantity = ReadDecimal(productReader, 1),
-                ReturnedQuantity = ReadDecimal(productReader, 2),
-                Revenue = ReadDecimal(productReader, 3),
-                RefundedRevenue = ReadDecimal(productReader, 4),
-                Cost = ReadDecimal(productReader, 5)
+                Unit = ProductQuantity.Parse(productReader.GetString(1)),
+                Quantity = ReadDecimal(productReader, 2),
+                ReturnedQuantity = ReadDecimal(productReader, 3),
+                Revenue = ReadDecimal(productReader, 4),
+                RefundedRevenue = ReadDecimal(productReader, 5),
+                Cost = ReadDecimal(productReader, 6)
             });
         }
         return report;
@@ -1563,6 +1672,7 @@ public sealed class DatabaseService
         command.Parameters.AddWithValue("$price", product.Price);
         command.Parameters.AddWithValue("$stock", product.Stock);
         command.Parameters.AddWithValue("$minimumStock", product.MinimumStock);
+        command.Parameters.AddWithValue("$unit", product.Unit.ToString());
     }
 
     private static void EnsureCategoryExists(SqliteConnection connection, SqliteTransaction transaction, string categoryName)
@@ -1591,17 +1701,19 @@ public sealed class DatabaseService
     private static void ApplyStockChange(SqliteConnection connection, SqliteTransaction transaction, long productId, string productName, decimal quantity, string type, string note)
     {
         decimal previousStock;
+        ProductUnit unit;
         using (var find = connection.CreateCommand())
         {
             find.Transaction = transaction;
-            find.CommandText = "SELECT Stock FROM Products WHERE Id = $id";
+            find.CommandText = "SELECT Stock, Unit FROM Products WHERE Id = $id";
             find.Parameters.AddWithValue("$id", productId);
-            var value = find.ExecuteScalar();
-            if (value is null)
+            using var reader = find.ExecuteReader();
+            if (!reader.Read())
             {
                 throw new InvalidOperationException($"'{productName}' ürününün stok kaydı bulunamadı.");
             }
-            previousStock = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+            previousStock = ReadDecimal(reader, 0);
+            unit = ProductQuantity.Parse(reader.GetString(1));
         }
 
         var newStock = previousStock + quantity;
@@ -1616,7 +1728,7 @@ public sealed class DatabaseService
                 throw new InvalidOperationException($"'{productName}' ürününün stoğu güncellenemedi.");
             }
         }
-        RecordStockMovement(connection, transaction, productId, productName, type, quantity, previousStock, newStock, note);
+        RecordStockMovement(connection, transaction, productId, productName, unit, type, quantity, previousStock, newStock, note);
     }
 
     private static void ConsumeExpirationBatches(SqliteConnection connection, SqliteTransaction transaction, long productId, decimal quantity, long? saleItemId = null)
@@ -1722,13 +1834,13 @@ public sealed class DatabaseService
         }
     }
 
-    private static void RecordStockMovement(SqliteConnection connection, SqliteTransaction transaction, long productId, string productName, string type, decimal quantity, decimal previousStock, decimal newStock, string note)
+    private static void RecordStockMovement(SqliteConnection connection, SqliteTransaction transaction, long productId, string productName, ProductUnit unit, string type, decimal quantity, decimal previousStock, decimal newStock, string note)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO StockMovements (ProductId, ProductName, MovementDate, MovementType, Quantity, PreviousStock, NewStock, Note, Username)
-            VALUES ($productId, $name, $date, $type, $quantity, $previous, $current, $note, $username)
+            INSERT INTO StockMovements (ProductId, ProductName, MovementDate, MovementType, Quantity, PreviousStock, NewStock, Note, Username, Unit)
+            VALUES ($productId, $name, $date, $type, $quantity, $previous, $current, $note, $username, $unit)
             """;
         command.Parameters.AddWithValue("$productId", productId);
         command.Parameters.AddWithValue("$name", productName);
@@ -1739,6 +1851,7 @@ public sealed class DatabaseService
         command.Parameters.AddWithValue("$current", newStock);
         command.Parameters.AddWithValue("$note", note);
         command.Parameters.AddWithValue("$username", UserSession.CurrentUser?.Username ?? "system");
+        command.Parameters.AddWithValue("$unit", unit.ToString());
         command.ExecuteNonQuery();
     }
 

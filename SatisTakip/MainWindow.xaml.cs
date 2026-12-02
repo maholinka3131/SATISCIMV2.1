@@ -111,8 +111,7 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        SearchBox.Focus();
-        Keyboard.Focus(SearchBox);
+        InputFocusHelper.Focus(this, SearchBox);
         ShowExpirationWarnings();
         expirationWarningTimer.Start();
 
@@ -133,6 +132,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Activated += MainWindow_Activated;
         VersionText.Text = $"Sürüm {Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "Bilinmiyor"}";
         barcodeScanTimer.Tick += BarcodeScanTimer_Tick;
         expirationWarningTimer.Tick += (_, _) => ShowExpirationWarnings();
@@ -158,6 +158,11 @@ public partial class MainWindow : Window
         ReloadCategories();
         CartGrid.ItemsSource = cart;
         cart.CollectionChanged += Cart_CollectionChanged;
+    }
+
+    private void MainWindow_Activated(object? sender, EventArgs e)
+    {
+        InputFocusHelper.Focus(this, SearchBox);
         RefreshProductList();
         UpdateTotals();
         UpdateFinancialSummary();
@@ -511,11 +516,12 @@ public partial class MainWindow : Window
         }
         else
         {
-            existing.Quantity++;
+            existing.Quantity += existing.QuantityStep;
         }
 
         selectedCartItem = existing;
         CartGrid.SelectedItem = existing;
+        RefreshCartQuantityDisplays();
         UpdateSelectedProduct();
         UpdateTotals();
     }
@@ -597,9 +603,12 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.Tag is CartItem clickedItem)
         {
             CartGrid.SelectedItem = clickedItem;
+            selectedCartItem = clickedItem;
         }
         if (selectedCartItem is null) return;
-        selectedCartItem.Quantity++;
+        selectedCartItem.Quantity += selectedCartItem.QuantityStep;
+        RefreshCartQuantityDisplays();
+        UpdateSelectedProduct();
         UpdateTotals();
     }
 
@@ -608,19 +617,74 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.Tag is CartItem clickedItem)
         {
             CartGrid.SelectedItem = clickedItem;
+            selectedCartItem = clickedItem;
         }
         if (selectedCartItem is null) return;
-        if (selectedCartItem.Quantity == 1)
+        if (selectedCartItem.Quantity <= selectedCartItem.QuantityStep)
         {
             cart.Remove(selectedCartItem);
             selectedCartItem = null;
         }
         else
         {
-            selectedCartItem.Quantity--;
+            selectedCartItem.Quantity -= selectedCartItem.QuantityStep;
         }
+        RefreshCartQuantityDisplays();
         UpdateSelectedProduct();
         UpdateTotals();
+    }
+
+    private void CartQuantity_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox textBox)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        CommitCartQuantity(textBox);
+    }
+
+    private void CartQuantity_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+        {
+            CommitCartQuantity(textBox);
+        }
+    }
+
+    private void CommitCartQuantity(TextBox textBox)
+    {
+        if (textBox.Tag is not CartItem item)
+        {
+            return;
+        }
+        selectedCartItem = item;
+        CartGrid.SelectedItem = item;
+
+        if (!ProductQuantity.TryParse(textBox.Text, item.Product.Unit, out var quantity))
+        {
+            MessageBox.Show(
+                $"Geçerli bir miktar girin. Ürün birimi: {item.Product.Unit}. Kg/Gr dönüşümü yapılabilir; Adet/Koli için tam sayı girilmelidir.",
+                "Geçersiz miktar",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            textBox.Text = item.QuantityDisplay;
+            textBox.SelectAll();
+            return;
+        }
+
+        item.Quantity = quantity;
+        textBox.Text = item.QuantityDisplay;
+        RefreshCartQuantityDisplays();
+        UpdateSelectedProduct();
+        UpdateTotals();
+    }
+
+    private void RefreshCartQuantityDisplays()
+    {
+        CartGrid.Items.Refresh();
+        UpdateSelectedProduct();
     }
 
     private void ClearCartButton_Click(object sender, RoutedEventArgs e)
@@ -728,7 +792,7 @@ public partial class MainWindow : Window
             RefreshProductList();
             SearchBox.Clear();
             MessageBox.Show(this,
-                $"{dialog.Product.Name} stoğa eklendi.\nBaşlangıç stoğu: {dialog.Product.Stock:N2} adet",
+                $"{dialog.Product.Name} stoğa eklendi.\nBaşlangıç stoğu: {dialog.Product.StockText}",
                 "Ürün eklendi",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -756,6 +820,7 @@ public partial class MainWindow : Window
             product.Price = dialog.Product.Price;
             product.Stock = dialog.Product.Stock;
             product.MinimumStock = dialog.Product.MinimumStock;
+            product.Unit = dialog.Product.Unit;
             product.StockAdditionExpirationDate = dialog.Product.StockAdditionExpirationDate;
             database.SaveProduct(product);
             RefreshProductList();
@@ -802,7 +867,7 @@ public partial class MainWindow : Window
         if (window.AddedProduct is { } addedProduct)
         {
             MessageBox.Show(this,
-                $"{addedProduct.Name} stoğa eklendi.\nBaşlangıç stoğu: {addedProduct.Stock:N2} adet",
+                $"{addedProduct.Name} stoğa eklendi.\nBaşlangıç stoğu: {addedProduct.StockText}",
                 "Ürün eklendi",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -818,8 +883,8 @@ public partial class MainWindow : Window
         if (window.AddedProduct is { } addedProduct)
         {
             var stockMessage = window.AddedToExistingProduct
-                ? $"Güncel stok: {addedProduct.Stock:N2} adet"
-                : $"Başlangıç stoğu: {addedProduct.Stock:N2} adet";
+                ? $"Güncel stok: {addedProduct.StockText}"
+                : $"Başlangıç stoğu: {addedProduct.StockText}";
             MessageBox.Show(this,
                 $"{addedProduct.Name} stoğa eklendi.\n{stockMessage}",
                 window.AddedToExistingProduct ? "Stok güncellendi" : "Ürün eklendi",
@@ -858,7 +923,7 @@ public partial class MainWindow : Window
                 : daysRemaining == 0
                     ? "bugün son günü"
                     : $"{daysRemaining} gün kaldı";
-            return $"• {batch.ProductName} — {batch.Quantity:N2} adet — {expirationDate:d} ({status})";
+            return $"• {batch.ProductName} — {batch.QuantityDisplay} — {expirationDate:d} ({status})";
         });
         MessageBox.Show(this,
             "Son kullanma tarihi yaklaşan veya geçmiş, stoğu kalan ürün partileri:\n\n" + string.Join("\n", details),
@@ -898,7 +963,14 @@ public partial class MainWindow : Window
     private void DayEndButton_Click(object sender, RoutedEventArgs e)
     {
         if (!RequireAdmin()) return;
-        var report = new DayEndReportWindow(DateTime.Now, openingCash, sales, expenses) { Owner = this };
+        var reportDate = DateTime.Now;
+        var report = new DayEndReportWindow(
+            reportDate,
+            openingCash,
+            database.LoadSalesForDate(reportDate),
+            database.LoadExpensesForDate(reportDate),
+            database.LoadCustomerPaymentsForDate(reportDate))
+        { Owner = this };
         report.ShowDialog();
     }
 
@@ -1109,15 +1181,7 @@ public partial class MainWindow : Window
 
     private void UpdateSelectedProduct()
     {
-        if (selectedCartItem is null)
-        {
-            SelectedProductText.Text = "Bir ürün seçin";
-        }
-        else
-        {
-            SelectedProductText.Text = selectedCartItem.Name;
-        }
-        QuantityText.Text = selectedCartItem?.Quantity.ToString() ?? "1";
+        // The cart row already shows the selected quantity and its controls.
     }
 
     private void UpdateTotals()

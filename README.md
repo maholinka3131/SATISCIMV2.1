@@ -16,6 +16,8 @@ Uygulamada kalici olarak urun/stok, satis, iade, gider, musteri/veresiye, tahsil
 
 Urun kategorileri kalici olarak saklanir. Kasa ekraninda kategori dugmeleriyle urunler filtrelenebilir; kategori arama alanindan kategori bulunabilir. Yeni urun eklerken mevcut kategori secilebilir veya yeni kategori eklenebilir.
 
+Urun miktarlari adet, koli, kg veya gr birimiyle izlenebilir; kg ve gr arasinda miktar donusumu desteklenir. Musteri tahsilatlarinda nakit, kart veya karma odeme secilebilir ve odeme dagilimi raporlarda gosterilir.
+
 Kategori dugmesine sag tiklayarak adini duzenleyebilir veya silebilirsiniz. Silmeden once kategorideki urunler listelenir; onaylaninca urunler korunarak `Genel` kategorisine tasinir. Ana ekrandaki ve Urunler penceresindeki urunlere sag tiklayarak urun kategorisi degistirilebilir. `Genel` varsayilan kategori oldugundan silinemez veya yeniden adlandirilamaz.
 
 Katalogdan silinen bir urunun barkodu yeniden kullanilabilir. Yeni kayit ayni urun kaydini yeniden etkinlestirir; gecmis satis ve stok hareketi baglantilari korunur.

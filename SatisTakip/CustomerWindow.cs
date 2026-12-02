@@ -62,9 +62,24 @@ public sealed class CustomerWindow : Window
             return;
         }
         if (!decimal.TryParse(Prompt("Tahsilat tutarı:", "Tahsilat"), out var amount) || amount <= 0) return;
-        database.SaveCustomerPayment(customer, amount, "Müşteri tahsilatı");
+
+        var methodDialog = new CustomerPaymentMethodDialog(amount) { Owner = this };
+        if (methodDialog.ShowDialog() != true) return;
+
+        var cashAmount = methodDialog.PaymentMethod == "Nakit" ? amount : 0;
+        var cardAmount = methodDialog.PaymentMethod == "Kart" ? amount : 0;
+        if (methodDialog.PaymentMethod == "Karma")
+        {
+            var mixedDialog = new MixedPaymentDialog(amount) { Owner = this };
+            if (mixedDialog.ShowDialog() != true) return;
+            cashAmount = mixedDialog.CashAmount;
+            cardAmount = mixedDialog.CardAmount;
+        }
+
+        database.SaveCustomerPayment(customer, amount, "Müşteri tahsilatı", cashAmount, cardAmount);
         customer.Balance = Math.Max(0, customer.Balance - amount);
         grid.Items.Refresh();
+        MessageBox.Show($"Tahsilat kaydedildi.\nNakit: {cashAmount:N2} TL\nKart: {cardAmount:N2} TL", "Başarılı", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void ReloadCustomers()
@@ -85,6 +100,7 @@ public sealed class CustomerWindow : Window
         button.Click += (_, _) => window.DialogResult = true;
         panel.Children.Add(button);
         window.Content = panel;
+        InputFocusHelper.FocusOnLoaded(window, input);
         return window.ShowDialog() == true ? input.Text : "";
     }
 }

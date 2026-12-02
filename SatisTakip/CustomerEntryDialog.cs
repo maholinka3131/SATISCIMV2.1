@@ -24,6 +24,7 @@ public sealed class CustomerEntryDialog : Window
         save.Click += Save_Click;
         panel.Children.Add(save);
         Content = panel;
+        InputFocusHelper.FocusOnLoaded(this, nameBox);
     }
 
     private static void AddField(StackPanel panel, string label, TextBox box)

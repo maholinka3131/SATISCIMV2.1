@@ -14,6 +14,7 @@ public sealed class ProductDialog : Window
     private readonly TextBox costExcludingVatBox = new();
     private readonly TextBox stockBox = new();
     private readonly TextBox minimumStockBox = new();
+    private readonly ComboBox unitBox = new();
     private readonly DatePicker expirationDatePicker = new();
     private readonly ComboBox vatRateBox = new();
     private readonly TextBlock costIncludingVatText = new();
@@ -56,6 +57,12 @@ public sealed class ProductDialog : Window
         categoryBox.Padding = new Thickness(8, 6, 8, 6);
         categoryBox.ItemsSource = database.LoadCategories();
         panel.Children.Add(categoryBox);
+        panel.Children.Add(new TextBlock { Text = "Birim (fiyat ve stok bu birimdedir)", FontSize = 12, Foreground = System.Windows.Media.Brushes.Gray, Margin = new Thickness(0, 0, 0, 4) });
+        unitBox.ItemsSource = Enum.GetValues<ProductUnit>();
+        unitBox.Margin = new Thickness(0, 0, 0, 10);
+        unitBox.Padding = new Thickness(8, 6, 8, 6);
+        unitBox.IsEnabled = product is null;
+        panel.Children.Add(unitBox);
         AddField(panel, "Alış maliyeti (KDV hariç, TL)", costExcludingVatBox);
         panel.Children.Add(new TextBlock { Text = "KDV oranı", FontSize = 12, Foreground = System.Windows.Media.Brushes.Gray, Margin = new Thickness(0, 0, 0, 4) });
         vatRateBox.ItemsSource = new[] { 1m, 10m, 20m };
@@ -89,6 +96,7 @@ public sealed class ProductDialog : Window
             barcodeBox.Text = product.Barcode;
             nameBox.Text = product.Name;
             categoryBox.SelectedItem = product.Category;
+            unitBox.SelectedItem = product.Unit;
             if (product.VatRate.HasValue)
             {
                 vatRateBox.SelectedItem = product.VatRate.Value;
@@ -102,6 +110,7 @@ public sealed class ProductDialog : Window
         {
             barcodeBox.Text = initialBarcode?.Trim() ?? "";
             categoryBox.SelectedItem = categoryBox.Items.Contains("Genel") ? "Genel" : categoryBox.Items.Cast<string>().FirstOrDefault();
+            unitBox.SelectedItem = ProductUnit.Adet;
             stockBox.Text = (initialStock ?? 0).ToString("N2", CultureInfo.CurrentCulture);
             minimumStockBox.Text = "5";
         }
@@ -118,11 +127,13 @@ public sealed class ProductDialog : Window
         buttons.Children.Add(cancel);
         buttons.Children.Add(save);
         panel.Children.Add(buttons);
-        Content = panel;
-        if (product is null)
+        Content = new ScrollViewer
         {
-            Loaded += (_, _) => (string.IsNullOrWhiteSpace(initialBarcode) ? barcodeBox : nameBox).Focus();
-        }
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = panel
+        };
+        var initialInput = product is null && string.IsNullOrWhiteSpace(initialBarcode) ? barcodeBox : nameBox;
+        InputFocusHelper.FocusOnLoaded(this, initialInput, selectText: true);
     }
 
     private void AddBarcodeField(StackPanel panel)
@@ -199,12 +210,16 @@ public sealed class ProductDialog : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        var selectedUnit = unitBox.SelectedItem is ProductUnit unit ? unit : ProductUnit.Adet;
+        var requiresWholeQuantity = selectedUnit is ProductUnit.Adet or ProductUnit.Koli;
         if (string.IsNullOrWhiteSpace(nameBox.Text) ||
             !decimal.TryParse(priceBox.Text.Replace('.', ','), NumberStyles.Number, CultureInfo.CurrentCulture, out var price) ||
             !decimal.TryParse(stockBox.Text.Replace('.', ','), NumberStyles.Number, CultureInfo.CurrentCulture, out var stock) || stock < 0 ||
-            !decimal.TryParse(minimumStockBox.Text.Replace('.', ','), NumberStyles.Number, CultureInfo.CurrentCulture, out var minimumStock) || minimumStock < 0)
+            (requiresWholeQuantity && stock != decimal.Truncate(stock)) ||
+            !decimal.TryParse(minimumStockBox.Text.Replace('.', ','), NumberStyles.Number, CultureInfo.CurrentCulture, out var minimumStock) || minimumStock < 0 ||
+            (requiresWholeQuantity && minimumStock != decimal.Truncate(minimumStock)))
         {
-            MessageBox.Show("Ürün adı, geçerli fiyatlar ve sıfır veya daha büyük stok miktarları girin.", "Eksik bilgi", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Ürün adı, geçerli fiyatlar ve sıfır veya daha büyük stok miktarları girin. Adet/Koli stokları tam sayı olmalıdır.", "Eksik bilgi", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -270,6 +285,7 @@ public sealed class ProductDialog : Window
             Price = price,
             Stock = stock,
             MinimumStock = minimumStock,
+            Unit = selectedUnit,
             StockAdditionExpirationDate = expirationDatePicker.SelectedDate?.Date
         };
         DialogResult = true;

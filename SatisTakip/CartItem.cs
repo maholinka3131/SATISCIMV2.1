@@ -9,9 +9,12 @@ public sealed class CartItem : INotifyPropertyChanged
     public string Name => Product.Name;
     public decimal UnitPrice => Product.Price;
     public decimal UnitCost => Product.CostPrice;
+    public string UnitPriceText => $"{UnitPrice:N2} TL / {Product.Unit}";
+    public decimal QuantityStep => ProductQuantity.Step(Product.Unit);
+    public string QuantityDisplay => ProductQuantity.Format(Quantity, Product.Unit);
 
-    private int quantity = 1;
-    public int Quantity
+    private decimal quantity;
+    public decimal Quantity
     {
         get => quantity;
         set
@@ -21,18 +24,22 @@ public sealed class CartItem : INotifyPropertyChanged
                 return;
             }
 
-            quantity = Math.Max(1, value);
+            if (value <= 0) throw new ArgumentOutOfRangeException(nameof(value), "Miktar sıfırdan büyük olmalıdır.");
+            quantity = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(LineTotal));
+            OnPropertyChanged(nameof(CostTotal));
+            OnPropertyChanged(nameof(QuantityDisplay));
         }
     }
 
-    public decimal LineTotal => UnitPrice * Quantity;
-    public decimal CostTotal => UnitCost * Quantity;
+    public decimal LineTotal => Math.Round(UnitPrice * Quantity, 2, MidpointRounding.AwayFromZero);
+    public decimal CostTotal => Math.Round(UnitCost * Quantity, 2, MidpointRounding.AwayFromZero);
 
     public CartItem(Product product)
     {
         Product = product;
+        quantity = ProductQuantity.InitialQuantity(product.Unit);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

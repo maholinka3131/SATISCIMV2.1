@@ -99,6 +99,7 @@ public sealed class CashPaymentDialog : Window
         panel.Children.Add(confirm);
 
         Content = panel;
+        InputFocusHelper.FocusOnLoaded(this, receivedBox, selectText: true);
     }
 
     private void ReceivedBox_TextChanged(object sender, TextChangedEventArgs e)

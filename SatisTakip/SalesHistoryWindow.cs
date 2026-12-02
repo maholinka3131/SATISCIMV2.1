@@ -92,9 +92,9 @@ public sealed class SalesHistoryWindow : Window
         salesGrid.CanUserAddRows = false;
         salesGrid.Columns.Add(new DataGridTextColumn { Header = "Tarih", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.SaleDate)) { StringFormat = "dd.MM.yyyy HH:mm" }, Width = 150, IsReadOnly = true });
         salesGrid.Columns.Add(new DataGridTextColumn { Header = "Ürün", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.ProductName)), Width = new DataGridLength(2, DataGridLengthUnitType.Star), IsReadOnly = true });
-        salesGrid.Columns.Add(new DataGridTextColumn { Header = "Satılan adet", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.Quantity)) { StringFormat = "N2" }, Width = 100, IsReadOnly = true });
-        salesGrid.Columns.Add(new DataGridTextColumn { Header = "İade edilen", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.ReturnedQuantity)) { StringFormat = "N2" }, Width = 95, IsReadOnly = true });
-        salesGrid.Columns.Add(new DataGridTextColumn { Header = "Birim fiyat", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.UnitPrice)) { StringFormat = "{}{0:N2} TL" }, Width = 110, IsReadOnly = true });
+        salesGrid.Columns.Add(new DataGridTextColumn { Header = "Satılan miktar", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.QuantityDisplay)), Width = 115, IsReadOnly = true });
+        salesGrid.Columns.Add(new DataGridTextColumn { Header = "İade edilen", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.ReturnedQuantityDisplay)), Width = 115, IsReadOnly = true });
+        salesGrid.Columns.Add(new DataGridTextColumn { Header = "Birim fiyat", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.UnitPriceDisplay)), Width = 130, IsReadOnly = true });
         salesGrid.Columns.Add(new DataGridTextColumn { Header = "Ödeme dağılımı", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.PaymentDisplay)), Width = 230, IsReadOnly = true });
         salesGrid.Columns.Add(new DataGridCheckBoxColumn
         {
@@ -137,7 +137,7 @@ public sealed class SalesHistoryWindow : Window
         returnCartGrid.PreviewMouseRightButtonDown += ReturnCartGrid_PreviewMouseRightButtonDown;
         returnCartGrid.Columns.Add(new DataGridTextColumn { Header = "Tarih", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.SaleDate)) { StringFormat = "dd.MM.yyyy HH:mm" }, Width = 150 });
         returnCartGrid.Columns.Add(new DataGridTextColumn { Header = "Ürün", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.ProductName)), Width = new DataGridLength(2, DataGridLengthUnitType.Star) });
-        returnCartGrid.Columns.Add(new DataGridTextColumn { Header = "İade edilecek adet", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.RemainingQuantity)) { StringFormat = "N2" }, Width = 130 });
+        returnCartGrid.Columns.Add(new DataGridTextColumn { Header = "İade edilecek miktar", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.RemainingQuantityDisplay)), Width = 145 });
         returnCartGrid.Columns.Add(new DataGridTextColumn { Header = "Satış no", Binding = new System.Windows.Data.Binding(nameof(SaleItemRecord.SaleId)), Width = 85 });
         var removeFromCart = new MenuItem { Header = "İade sepetinden çıkar" };
         removeFromCart.Click += (_, _) => RemoveSelectedFromReturnCart();
@@ -149,6 +149,7 @@ public sealed class SalesHistoryWindow : Window
 
         root.Children.Add(content);
         Content = root;
+        InputFocusHelper.FocusOnLoaded(this, fromDatePicker);
         UpdateTotals();
     }
 
@@ -283,7 +284,7 @@ public sealed class SalesHistoryWindow : Window
             UpdateRefundButtons();
             return;
         }
-        if (MessageBox.Show($"{item.ProductName} ({item.RemainingQuantity:N2} adet) iade edilip stoğa eklensin mi?", "Ürün iadesi", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (MessageBox.Show($"{item.ProductName} ({item.RemainingQuantityDisplay}) iade edilip stoğa eklensin mi?", "Ürün iadesi", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }

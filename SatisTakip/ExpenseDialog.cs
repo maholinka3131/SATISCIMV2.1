@@ -34,6 +34,7 @@ public sealed class ExpenseDialog : Window
         buttons.Children.Add(save);
         panel.Children.Add(buttons);
         Content = panel;
+        InputFocusHelper.FocusOnLoaded(this, descriptionBox);
     }
 
     private static void AddField(StackPanel panel, string label, TextBox input, string placeholder)

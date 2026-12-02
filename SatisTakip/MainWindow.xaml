@@ -220,7 +220,7 @@
                     <Button x:Name="ExpensesNavButton" Content="Gelir-Gider" CommandParameter="{StaticResource LedgerMenuIcon}" Style="{StaticResource NavButton}" Click="AddExpenseButton_Click" />
                     <Button Content="Müşteriler / Veresiye" CommandParameter="{StaticResource PeopleMenuIcon}" Style="{StaticResource NavButton}" Click="CustomersButton_Click" />
                     <Button x:Name="SalesHistoryNavButton" Content="Satış Geçmişi" CommandParameter="{StaticResource ReceiptMenuIcon}" Style="{StaticResource NavButton}" Click="SalesHistoryButton_Click" />
-                    <Button x:Name="ReportsNavButton" Content="Satış Raporları" CommandParameter="{StaticResource ChartMenuIcon}" Style="{StaticResource NavButton}" Click="ReportsButton_Click" />
+                    <Button x:Name="ReportsNavButton" Content="Aylık Raporlar" CommandParameter="{StaticResource ChartMenuIcon}" Style="{StaticResource NavButton}" Click="ReportsButton_Click" />
                     <Button x:Name="DayEndNavButton" Content="Gün Sonu Raporu" CommandParameter="{StaticResource CalendarMenuIcon}" Style="{StaticResource NavButton}" Click="DayEndButton_Click" />
                     <TextBlock Text="SİSTEM" Foreground="#80AAB4" FontSize="9" FontWeight="Bold" Margin="3,14,0,4" />
                     <Button x:Name="BackupNavButton" Content="Veritabanı yedekle" CommandParameter="{StaticResource BackupMenuIcon}" Style="{StaticResource NavButton}" Click="BackupButton_Click" />
@@ -284,8 +284,8 @@
 
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.5*" />
-                    <ColumnDefinition Width="1*" />
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="1.35*" />
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="#E8EDF1" BorderThickness="1" CornerRadius="16" Padding="22" Margin="0,0,18,0" Effect="{StaticResource CardShadow}">
@@ -403,7 +403,6 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Margin="0,0,0,14">
                             <StackPanel>
@@ -419,18 +418,18 @@
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" Foreground="{StaticResource Ink}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding UnitPrice, StringFormat={}{0:N2} TL / adet}" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,3,0,0" />
+                                                <TextBlock Text="{Binding UnitPriceText}" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,3,0,0" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="ADET" Width="94">
+                                <DataGridTemplateColumn Header="MİKTAR" Width="168">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Button Content="−" Tag="{Binding}" Click="DecreaseQuantityButton_Click" Width="25" Height="25" Background="White" BorderBrush="#DCE4E8" Foreground="{StaticResource Ink}" FontSize="14" FontWeight="SemiBold" Padding="0" />
-                                                <TextBlock Text="{Binding Quantity}" Width="27" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource Ink}" />
-                                                <Button Content="＋" Tag="{Binding}" Click="IncreaseQuantityButton_Click" Width="25" Height="25" Background="#EAF3F5" BorderBrush="#C9DDE2" Foreground="{StaticResource Accent}" FontSize="12" FontWeight="SemiBold" Padding="0" />
+                                                <Button Content="−" Tag="{Binding}" Click="DecreaseQuantityButton_Click" Width="23" Height="25" Background="White" BorderBrush="#DCE4E8" Foreground="{StaticResource Ink}" FontSize="14" FontWeight="SemiBold" Padding="0" />
+                                                <TextBox Text="{Binding QuantityDisplay, Mode=OneWay}" Tag="{Binding}" LostFocus="CartQuantity_LostFocus" KeyDown="CartQuantity_KeyDown" Width="76" Margin="3,0" Padding="2" TextAlignment="Center" VerticalContentAlignment="Center" FontWeight="Bold" Foreground="{StaticResource Ink}" />
+                                                <Button Content="＋" Tag="{Binding}" Click="IncreaseQuantityButton_Click" Width="23" Height="25" Background="#EAF3F5" BorderBrush="#C9DDE2" Foreground="{StaticResource Accent}" FontSize="12" FontWeight="SemiBold" Padding="0" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -447,21 +446,7 @@
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Grid.Row="2" Background="#F7F9FA" BorderBrush="#EAECF0" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,16,0,14">
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Seçili ürün adedi" Foreground="{StaticResource Muted}" FontSize="12" />
-                                    <TextBlock x:Name="SelectedProductText" Text="Bir ürün seçin" Foreground="{StaticResource Ink}" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="−" Width="34" Height="34" Click="DecreaseQuantityButton_Click" Background="White" BorderBrush="#D0D5DD" />
-                                    <TextBlock x:Name="QuantityText" Text="1" Width="34" TextAlignment="Center" VerticalAlignment="Center" FontSize="17" FontWeight="Bold" />
-                                    <Button Content="＋" Width="34" Height="34" Click="IncreaseQuantityButton_Click" Background="{StaticResource AccentLight}" BorderBrush="#CBE4E9" Foreground="{StaticResource Accent}" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <StackPanel Grid.Row="3">
+                        <StackPanel Grid.Row="2" Margin="0,16,0,0">
                             <Border Background="{StaticResource BrandDeepBrush}" CornerRadius="13" Padding="16,14" Margin="0,0,0,14">
                                 <Grid>
                                     <StackPanel>
@@ -479,28 +464,28 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Tag="Nakit" Height="62" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#E9F8F1" Foreground="#047857" BorderBrush="#B7E7D1" Margin="0,0,4,0" Padding="2,4">
+                                <Button Grid.Column="0" Tag="Nakit" Height="72" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#E9F8F1" Foreground="#047857" BorderBrush="#B7E7D1" Margin="0,0,4,0" Padding="2,4">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path Data="{StaticResource CashIcon}" Width="18" Height="15" Stretch="Uniform" Stroke="#10B981" StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Center" />
                                         <TextBlock Text="Nakit" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0" />
                                         <TextBlock Text="F1" FontSize="9" Foreground="#488A70" HorizontalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button Grid.Column="1" Tag="Kart" Height="62" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#EAF7FD" Foreground="#0369A1" BorderBrush="#B9E4F6" Margin="2,0" Padding="2,4">
+                                <Button Grid.Column="1" Tag="Kart" Height="72" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#EAF7FD" Foreground="#0369A1" BorderBrush="#B9E4F6" Margin="2,0" Padding="2,4">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path Data="{StaticResource CardIcon}" Width="18" Height="15" Stretch="Uniform" Stroke="#0EA5E9" StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Center" />
                                         <TextBlock Text="Kart" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0" />
                                         <TextBlock Text="F2" FontSize="9" Foreground="#397E9D" HorizontalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button Grid.Column="2" Tag="Veresiye" Height="62" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#FFF4EA" Foreground="#C2410C" BorderBrush="#FED7AA" Margin="2,0" Padding="2,4">
+                                <Button Grid.Column="2" Tag="Veresiye" Height="72" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#FFF4EA" Foreground="#C2410C" BorderBrush="#FED7AA" Margin="2,0" Padding="2,4">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path Data="{StaticResource CreditIcon}" Width="18" Height="15" Stretch="Uniform" Stroke="#F97316" StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Center" />
                                         <TextBlock Text="Veresiye" FontSize="10" FontWeight="SemiBold" Margin="0,3,0,0" />
                                         <TextBlock Text="F3" FontSize="9" Foreground="#A76537" HorizontalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button Grid.Column="3" Tag="Karma" Height="62" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#F1F4F7" Foreground="#344054" BorderBrush="#D5DDE4" Margin="4,0,0,0" Padding="2,4">
+                                <Button Grid.Column="3" Tag="Karma" Height="72" Click="PaymentButton_Click" Style="{StaticResource RoundedButton}" Background="#F1F4F7" Foreground="#344054" BorderBrush="#D5DDE4" Margin="4,0,0,0" Padding="2,4">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <Path Data="{StaticResource SplitIcon}" Width="18" Height="15" Stretch="Uniform" Stroke="#475467" StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Center" />
                                         <TextBlock Text="Karma" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0" />

@@ -131,6 +131,7 @@ public sealed class UserManagementWindow : Window
         root.Children.Add(forms);
 
         Content = root;
+        InputFocusHelper.FocusOnLoaded(this, usernameBox);
         ReloadUsers();
     }
 
