@@ -1,5 +1,5 @@
 {
-  "Version": "1.0.8",
-  "DownloadUrl": "https://github.com/maholinka3131/SATISCIMV2.1/releases/download/v1.0.8/SATISCIM-Setup-1.0.8.exe",
-  "Notes": "SKT'li stok partisi takibi eklendi. İlk stok girişinde SKT zorunlu; mevcut stoğa SKT ve adet tanımlanabiliyor. Satışlar SKT'si en yakın partiden düşüyor, kalan miktar varsa SKT'ye 5 gün kala uyarı veriliyor. İadelerde parti miktarı geri yükleniyor."
+  "Version": "1.0.9",
+  "DownloadUrl": "https://github.com/maholinka3131/SATISCIMV2.1/releases/download/v1.0.9/SATISCIM-Setup-1.0.9.exe",
+  "Notes": "Ürünlerde adet, koli, kg ve gr birimleriyle miktar takibi ve kg/gr dönüşümü eklendi. Müşteri tahsilatlarında nakit, kart ve karma ödeme seçenekleri ile ödeme dağılımı raporlaması iyileştirildi."
 }
